@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin | QuestGiver</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body class="admin-page">
+    <main class="admin-shell">
+      <header class="admin-header">
+        <div>
+          <a href="/">QuestGiver map</a>
+          <h1>moderation queue</h1>
+        </div>
+        <button id="adminLogout" type="button">Log Out</button>
+      </header>
+      <p id="adminMessage" role="status" class="admin-message"></p>
+      <section>
+        <h2>reported posts</h2>
+        <div id="flaggedMarkers" class="admin-list"></div>
+      </section>
+      <section>
+        <h2>restricted accounts</h2>
+        <div id="flaggedUsers" class="admin-list"></div>
+      </section>
+      <section>
+        <h2>reported comments</h2>
+        <div id="flaggedComments" class="admin-list"></div>
+      </section>
+      <section>
+        <h2>Reports</h2>
+        <div id="reportList" class="admin-list"></div>
+      </section>
+      <section>
+        <h2>suspicious tags</h2>
+        <div id="suspiciousTags" class="admin-list"></div>
+      </section>
+    </main>
+    <script>
+      const token = localStorage.getItem("token");
+      const message = document.getElementById("adminMessage");
+      const escapeHtml = (value) =>
+        String(value ?? "").replace(
+          /[&<>"']/g,
+          (char) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            })[char],
+        );
+      const headers = { Authorization: `Bearer ${token}` };
+      if (!token) window.location.href = "/login.html?next=/admin.html";
+
+      async function adminRequest(url, options = {}) {
+        return fetch(url, {
+          ...options,
+          headers: { ...headers, ...(options.headers || {}) },
+        });
+      }
+
+      async function loadQueue() {
+        const response = await adminRequest("/api/admin/queue");
+        if (response.status === 401) {
+          localStorage.removeItem("token");
+          window.location.href = "/login.html?next=/admin.html";
+          return;
+        }
+        if (response.status === 403) {
+          document.querySelector(".admin-shell").innerHTML =
+            "<h1>Administrator access required</h1><a href='/'>Return to QuestGiver</a>";
+          return;
+        }
+        if (!response.ok) throw new Error("Could not load moderation queue");
+        const queue = await response.json();
+        document.getElementById("flaggedMarkers").innerHTML =
+          queue.markers
+            .map(
+              (item) => `
+          <article class="admin-item"><strong>${escapeHtml(item.title)}</strong><span>by ${escapeHtml(item.username)} · ${item.report_count} reports</span>
+            <p>${escapeHtml(item.description)}</p><p>Tags: ${escapeHtml((item.tags || []).join(", "))}</p>
+            <button type="button" data-delete-marker="${item.id}">Delete post</button></article>`,
+            )
+            .join("") || "<p>None</p>";
+        document.getElementById("flaggedUsers").innerHTML =
+          queue.users
+            .map(
+              (item) => `
+          <article class="admin-item"><strong>${escapeHtml(item.username)}</strong><span>${item.report_count} reports · restricted</span>
+            <button type="button" data-delete-user="${item.id}">Delete user</button></article>`,
+            )
+            .join("") || "<p>None</p>";
+        document.getElementById("flaggedComments").innerHTML =
+          queue.comments
+            .map(
+              (item) => `
+          <article class="admin-item"><strong>${escapeHtml(item.username)} on ${escapeHtml(item.marker_title)}</strong><span>${item.report_count} reports</span>
+            <p>${escapeHtml(item.body)}</p></article>`,
+            )
+            .join("") || "<p>None</p>";
+        document.getElementById("reportList").innerHTML =
+          queue.reports
+            .map(
+              (report) => `
+          <article class="admin-item"><strong>${escapeHtml(report.type)}: ${escapeHtml(report.target_label)}</strong>
+            <span>Reported by ${escapeHtml(report.reporter || "deleted account")} · ${escapeHtml(report.source)}</span>
+            <p>${escapeHtml(report.reason)}</p><button type="button" data-remove-report="${report.type}" data-report-id="${report.id}">Remove report</button></article>`,
+            )
+            .join("") || "<p>None</p>";
+        document.getElementById("suspiciousTags").innerHTML =
+          queue.suspicious_tags
+            .map(
+              (tag) =>
+                `<span class="admin-tag">${escapeHtml(tag.name)}: ${tag.score}</span>`,
+            )
+            .join(" ") || "<p>None</p>";
+
+        document.querySelectorAll("[data-remove-report]").forEach((button) => {
+          button.onclick = () =>
+            performAction(
+              `/api/admin/reports/${button.dataset.removeReport}/${button.dataset.reportId}`,
+              "DELETE",
+              "report removed",
+            );
+        });
+        document.querySelectorAll("[data-delete-marker]").forEach((button) => {
+          button.onclick = () => {
+            if (confirm("Delete this post and its comments?"))
+              performAction(
+                `/api/admin/markers/${button.dataset.deleteMarker}`,
+                "DELETE",
+                "post deleted",
+              );
+          };
+        });
+        document.querySelectorAll("[data-delete-user]").forEach((button) => {
+          button.onclick = () => {
+            if (
+              confirm("Delete this account and all of its posts and comments?")
+            )
+              performAction(
+                `/api/admin/users/${button.dataset.deleteUser}`,
+                "DELETE",
+                "account deleted",
+              );
+          };
+        });
+      }
+
+      async function performAction(url, method, successText) {
+        const response = await adminRequest(url, { method });
+        const result = await response.json().catch(() => ({}));
+        message.textContent = response.ok
+          ? successText
+          : result.error || "failed";
+        if (response.ok) await loadQueue();
+      }
+
+      document.getElementById("adminLogout").onclick = () => {
+        localStorage.removeItem("token");
+        window.location.href = "/";
+      };
+      loadQueue().catch(() => {
+        message.textContent = "could not load moderation queue";
+      });
+    </script>
+  </body>
+</html>

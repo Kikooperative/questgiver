@@ -1,0 +1,24 @@
+<h1>register</h1>
+
+<form id="form">
+  <input id="username" placeholder="username" />
+  <input id="password" type="password" placeholder="password" />
+  <button>Create account</button>
+</form>
+
+<script>
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+
+    await fetch("/api/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: username.value,
+        password: password.value,
+      }),
+    });
+
+    window.location.href = "/login.html";
+  };
+</script>

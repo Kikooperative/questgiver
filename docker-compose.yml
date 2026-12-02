@@ -1,0 +1,32 @@
+version: "3.9"
+services:
+  db:
+    image: postgres:15
+    container_name: questgiver3_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: questgiver
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: questgiver
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ./init-db:/docker-entrypoint-initdb.d
+
+  app:
+    build: .
+    container_name: questgiver_app3
+    restart: unless-stopped
+    depends_on:
+      - db
+    environment:
+      DATABASE_URL: postgres://questgiver:password@db:5432/questgiver
+      JWT_SECRET: ${JWT_SECRET:-}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    ports:
+      - "3000:3000"
+
+volumes:
+  db_data:

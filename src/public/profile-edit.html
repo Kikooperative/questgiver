@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Edit Profile | QuestGiver</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body class="profile-page">
+    <main class="profile-shell profile-edit-shell">
+      <nav class="profile-nav">
+        <a class="map-back" href="/"
+          ><span aria-hidden="true">↩</span> QuestGiver</a
+        >
+        <a href="/profile.html">Back to profile</a>
+      </nav>
+      <section class="profile-edit-panel">
+        <p class="eyebrow">your profile</p>
+        <h1>edit profile</h1>
+        <form id="profileEditForm" class="profile-edit-form">
+          <label for="bio">About you</label>
+          <textarea
+            id="bio"
+            maxlength="500"
+            rows="7"
+            placeholder="A little about you, up to 500 characters"
+          ></textarea>
+          <div class="bio-footer">
+            <span id="bioCount">0 / 500</span
+            ><button type="submit" class="primary-button">Save profile</button>
+          </div>
+          <p
+            id="profileMessage"
+            class="profile-message hidden"
+            role="status"
+          ></p>
+        </form>
+      </section>
+    </main>
+    <script>
+      const token = localStorage.getItem("token");
+      const bio = document.getElementById("bio");
+      const count = document.getElementById("bioCount");
+      const message = document.getElementById("profileMessage");
+      if (!token) window.location.href = "/login.html";
+      function updateCount() {
+        count.textContent = `${bio.value.length} / 500`;
+      }
+      bio.addEventListener("input", updateCount);
+      async function loadBio() {
+        const me = await fetch("/api/me", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!me.ok) {
+          localStorage.removeItem("token");
+          window.location.href = "/login.html";
+          return;
+        }
+        const user = await me.json();
+        const profile = await fetch(`/api/users/${user.id}/profile`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!profile.ok) throw new Error("Could not load profile");
+        bio.value = (await profile.json()).bio || "";
+        updateCount();
+      }
+      document
+        .getElementById("profileEditForm")
+        .addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const response = await fetch("/api/users/me", {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ bio: bio.value }),
+          });
+          const result = await response.json().catch(() => ({}));
+          message.textContent = response.ok
+            ? "profile saved"
+            : result.error || "couldn't save profile";
+          message.classList.remove("hidden");
+          message.dataset.kind = response.ok ? "info" : "error";
+          if (response.ok)
+            setTimeout(() => (window.location.href = "/profile.html"), 500);
+        });
+      loadBio().catch(() => {
+        message.textContent = "couldn't load profile";
+        message.dataset.kind = "error";
+        message.classList.remove("hidden");
+      });
+    </script>
+  </body>
+</html>

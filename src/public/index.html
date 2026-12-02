@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QuestGiver</title>
+    <link rel="stylesheet" href="style.css" />
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      crossorigin=""
+    />
+  </head>
+  <body>
+    <header id="topbar">
+      <a class="brand" href="/">QuestGiver</a>
+      <div id="authStatus">
+        <a href="/login.html">Login</a>
+        <a href="/register.html">Register</a>
+      </div>
+    </header>
+    <section id="searchPanel" aria-label="Search markers">
+      <header class="search-panel-header">
+        <h2>Search</h2>
+        <button id="toggleSearchPanel" type="button" aria-expanded="true">
+          collapse search
+        </button>
+      </header>
+      <div id="searchFields">
+        <form id="searchForm">
+          <input
+            id="searchQuery"
+            type="search"
+            placeholder="title keywords"
+            aria-label="Title Keywords"
+          />
+          <input
+            id="searchTags"
+            placeholder="tags, comma separated"
+            aria-label="Tags"
+          />
+          <input
+            id="searchExcludeTags"
+            placeholder="exclude tags, comma separated"
+            aria-label="Excluded Tags"
+          />
+          <label id="availableFromFilter" class="dateFilter">
+            Available From <input id="availableFrom" type="date" />
+          </label>
+          <label id="availableToFilter" class="dateFilter">
+            Through <input id="availableTo" type="date" />
+          </label>
+          <input
+            id="minPrice"
+            type="number"
+            min="0"
+            step="0.01"
+            placeholder="MIN price"
+            aria-label="Minimum price"
+          />
+          <input
+            id="maxPrice"
+            type="number"
+            min="0"
+            step="0.01"
+            placeholder="MAX price"
+            aria-label="Maximum price"
+          />
+          <div class="search-actions">
+            <button type="submit" id="searchNewest" data-sort="newest">
+              Search by Newest
+            </button>
+            <button type="submit" id="searchPreferred" data-sort="liked">
+              Search by relevance
+            </button>
+          </div>
+          <fieldset class="coordinate-filter">
+            <legend>Area</legend>
+            <button
+              id="selectAreaPoints"
+              type="button"
+              aria-pressed="false"
+              title="Pick area points"
+            >
+              <span class="button-icon" aria-hidden="true">⌖</span>
+              <span class="button-label">Pick two points on map</span>
+            </button>
+            <label>
+              Point 1 Latitude
+              <input
+                id="areaLat1"
+                type="number"
+                step="any"
+                min="-90"
+                max="90"
+                placeholder="Latitude"
+              />
+            </label>
+            <label>
+              Point 1 Longitude
+              <input
+                id="areaLng1"
+                type="number"
+                step="any"
+                min="-180"
+                max="180"
+                placeholder="Longitude"
+              />
+            </label>
+            <label>
+              Point 2 Latitude
+              <input
+                id="areaLat2"
+                type="number"
+                step="any"
+                min="-90"
+                max="90"
+                placeholder="Latitude"
+              />
+            </label>
+            <label>
+              Point 2 longitude
+              <input
+                id="areaLng2"
+                type="number"
+                step="any"
+                min="-180"
+                max="180"
+                placeholder="Longitude"
+              />
+            </label>
+          </fieldset>
+        </form>
+      </div>
+    </section>
+    <nav id="workspaceTabs" aria-label="Open search and posts">
+      <label id="workspaceResizeControl" title="Resize workspace width">
+        <span aria-hidden="true">↔</span>
+        <input
+          id="workspaceWidth"
+          type="range"
+          min="260"
+          max="760"
+          step="25"
+          value="360"
+          aria-label="Workspace width"
+        />
+      </label>
+      <div id="workspaceTabList" role="tablist"></div>
+    </nav>
+    <section id="workspacePanel" aria-live="polite"></section>
+    <dialog id="postDialog" class="post-dialog">
+      <form id="postForm">
+        <header class="dialog-header">
+          <div>
+            <p class="eyebrow">QuestGiver post</p>
+            <h2 id="postDialogTitle">create a post</h2>
+          </div>
+          <button
+            id="closePostDialog"
+            class="icon-button"
+            type="button"
+            aria-label="Close"
+          >
+            &times;
+          </button>
+        </header>
+        <label>Title <input id="postTitle" maxlength="160" required /></label>
+        <label
+          >Description
+          <textarea id="postDescription" rows="4" required></textarea>
+        </label>
+        <label
+          >Tags <input id="postTags" placeholder="separate tags with commas"
+        /></label>
+        <label
+          >Image link
+          <input
+            id="postImageUrl"
+            type="url"
+            placeholder="https://example.com/image.jpg"
+        /></label>
+        <p id="imageUrlError" class="field-error hidden"></p>
+        <img id="imagePreview" class="image-preview hidden" alt="" />
+        <label
+          >Price
+          <span class="input-with-prefix"
+            ><span>$</span
+            ><input
+              id="postPrice"
+              type="number"
+              min="0"
+              max="99999999.99"
+              step="0.01"
+              required /></span
+        ></label>
+        <fieldset class="availability-fields">
+          <legend>Activity availability dates</legend>
+          <label
+            >From <input id="postAvailableFrom" type="date" required
+          /></label>
+          <label
+            >Through <input id="postAvailableTo" type="date" required
+          /></label>
+        </fieldset>
+        <p id="postCoordinates" class="dialog-coordinates"></p>
+        <footer class="dialog-actions">
+          <button id="cancelPostDialog" class="secondary-button" type="button">
+            Cancel
+          </button>
+          <button id="savePost" class="primary-button" type="submit">
+            Publish post
+          </button>
+        </footer>
+      </form>
+    </dialog>
+    <div id="map"></div>
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      crossorigin=""
+    ></script>
+    <script src="tag-suggestions.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

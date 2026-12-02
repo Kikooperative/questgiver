@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Profile | QuestGiver</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body class="profile-page">
+    <main class="profile-shell">
+      <nav class="profile-nav">
+        <a class="map-back" href="/"
+          ><span aria-hidden="true">↩</span> QuestGiver</a
+        >
+        <button
+          id="signOut"
+          class="icon-only-button"
+          aria-label="Log Out"
+          title="Log Out"
+        >
+          <span aria-hidden="true">⍈</span>
+        </button>
+      </nav>
+      <div id="profileContent">
+        <p class="empty-state">loading profile...</p>
+      </div>
+    </main>
+    <script src="tag-suggestions.js"></script>
+    <script>
+      const escapeHtml = (value) =>
+        String(value ?? "").replace(
+          /[&<>"']/g,
+          (char) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            })[char],
+        );
+      const formatDate = (value) =>
+        value ? new Date(value).toLocaleDateString() : "";
+      const formatPrice = (value) =>
+        value == null
+          ? "Price unavailable"
+          : new Intl.NumberFormat(undefined, {
+              style: "currency",
+              currency: "USD",
+            }).format(Number(value));
+      const formatAvailability = (from, to) => {
+        const date = (value) =>
+          new Date(
+            `${String(value).slice(0, 10)}T00:00:00`,
+          ).toLocaleDateString();
+        if (from && to) return `${date(from)} - ${date(to)}`;
+        if (from) return `From ${date(from)}`;
+        return to ? `Through ${date(to)}` : "Availability not specified";
+      };
+      const truncateText = (value, limit = 150) => {
+        const text = String(value ?? "");
+        return text.length > limit
+          ? `${text.slice(0, limit).trimEnd()}...`
+          : text;
+      };
+      const query = new URLSearchParams(window.location.search);
+      const token = localStorage.getItem("token");
+      const signOut = document.getElementById("signOut");
+      signOut.hidden = !token;
+      signOut.onclick = () => {
+        localStorage.removeItem("token");
+        window.location.href = "/";
+      };
+
+      async function loadProfile() {
+        let userId = query.get("id");
+        if (!userId) {
+          if (!token) {
+            window.location.href = "/login.html";
+            return;
+          }
+          const me = await fetch("/api/me", {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (!me.ok) {
+            localStorage.removeItem("token");
+            window.location.href = "/login.html";
+            return;
+          }
+          userId = String((await me.json()).id);
+        }
+        const response = await fetch(
+          `/api/users/${encodeURIComponent(userId)}/profile`,
+          { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+        );
+        const target = document.getElementById("profileContent");
+        if (!response.ok) {
+          target.innerHTML =
+            '<div class="profile-heading"><h1>Profile unavailable</h1><p>could not find this user</p></div>';
+          return;
+        }
+        const profile = await response.json();
+        target.innerHTML = `
+          <header class="profile-heading">
+            <h1>${escapeHtml(profile.display_name || profile.username)}</h1>
+            <p>@${escapeHtml(profile.username)} · Joined ${escapeHtml(formatDate(profile.created_at))}</p>
+            ${profile.bio ? `<p class="profile-bio">${escapeHtml(profile.bio)}</p>` : ""}
+            ${profile.is_self ? `<details class="action-menu profile-menu"><summary aria-label="Profile actions" title="Profile actions">•••</summary><div class="action-menu-items"><a href="/profile-edit.html">Edit profile</a><button id="deleteProfile" type="button">Delete profile</button></div></details>` : `<div class="profile-user-actions"><button id="favoriteUser" class="primary-button">${profile.is_favorite ? "Remove from favorite users" : "Add to favorite users"}</button><button id="hideUser" type="button" class="text-action">${profile.is_hidden ? "Unhide user" : "Hide user"}</button><button id="reportUser" class="text-action">Report user</button></div>`}
+          </header>
+          <div class="profile-sections">
+            <section class="profile-section"><h2>Favorite Users</h2>
+              <ul class="profile-list">${profile.favorite_users.length ? profile.favorite_users.map((user) => `<li><a href="/profile.html?id=${encodeURIComponent(user.id)}">${escapeHtml(user.username)}</a></li>`).join("") : '<li class="empty-state">no favorite users yet</li>'}</ul>
+            </section>
+            <section class="profile-section"><h2>Posts: <span>${profile.markers.length}</span></h2>
+              <ul class="profile-list">${profile.markers.length ? profile.markers.map((marker) => `<li><a href="/?marker=${encodeURIComponent(marker.id)}">${escapeHtml(marker.title)}</a><small> · ${escapeHtml(formatDate(marker.created_at))}</small><strong class="profile-price">${escapeHtml(formatPrice(marker.price))}</strong><small class="profile-availability">${escapeHtml(formatAvailability(marker.available_from, marker.available_to))}</small>${marker.description ? `<p>${escapeHtml(truncateText(marker.description))}</p>` : ""}${marker.tags?.length ? `<div class="post-tags">${marker.tags.map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join("")}</div>` : ""}${profile.is_self ? `<div class="profile-actions"><a class="text-action" href="/?edit=${encodeURIComponent(marker.id)}">Edit</a><button type="button" class="text-action" data-delete-post="${marker.id}">Delete</button></div>` : ""}</li>`).join("") : '<li class="empty-state">no posts yet</li>'}</ul>
+            </section>
+            <section class="profile-section"><h2>Favorite Posts: <span>${profile.favorite_posts.length}</span></h2>
+              <ul class="profile-list">${profile.favorite_posts.length ? profile.favorite_posts.map((marker) => `<li><a href="/?marker=${encodeURIComponent(marker.id)}">${escapeHtml(marker.title)}</a><small> · ${escapeHtml(formatDate(marker.created_at))}</small><strong class="profile-price">${escapeHtml(formatPrice(marker.price))}</strong><small class="profile-availability">${escapeHtml(formatAvailability(marker.available_from, marker.available_to))}</small>${marker.description ? `<p>${escapeHtml(truncateText(marker.description))}</p>` : ""}${marker.tags?.length ? `<div class="post-tags">${marker.tags.map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join("")}</div>` : ""}</li>`).join("") : '<li class="empty-state">no favorite posts yet</li>'}</ul>
+            </section>
+            ${
+              profile.is_self
+                ? `<section class="profile-section"><h2>Hidden Users</h2><ul class="profile-list">${profile.hidden_users.length ? profile.hidden_users.map((user) => `<li><a href="/profile.html?id=${encodeURIComponent(user.id)}">${escapeHtml(user.username)}</a><button type="button" class="text-action" data-unhide-user="${user.id}">Unhide</button></li>`).join("") : '<li class="empty-state">no hidden users</li>'}</ul></section>
+              <section class="profile-section"><h2>Hidden Tags</h2><form id="hiddenTagForm" class="hidden-tag-form"><input id="hiddenTagInput" maxlength="80" placeholder="Tag to hide" required /><button class="primary-button" type="submit">Hide tag</button></form><ul class="profile-list">${profile.hidden_tags.length ? profile.hidden_tags.map((tag) => `<li><span class="tag">${escapeHtml(tag)}</span><button type="button" class="text-action" data-unhide-tag="${encodeURIComponent(tag)}">Unhide</button></li>`).join("") : '<li class="empty-state">no hidden tags</li>'}</ul></section>`
+                : ""
+            }
+            ${
+              profile.is_self
+                ? `<section class="profile-section"><h2>Comments: <span>${profile.comments.length}</span></h2>
+              <ul class="profile-list">${profile.comments.length ? profile.comments.map((comment) => `<li><a href="/?marker=${encodeURIComponent(comment.marker_id)}">${escapeHtml(comment.marker_title)}</a><p>${escapeHtml(comment.body)}</p><small>${escapeHtml(formatDate(comment.created_at))}</small><div class="profile-actions"><button type="button" class="text-action" data-delete-comment="${comment.id}">Delete</button></div></li>`).join("") : '<li class="empty-state">no comments yet</li>'}</ul>
+            </section>`
+                : ""
+            }
+          </div>`;
+
+        const hiddenTagInput = document.getElementById("hiddenTagInput");
+        if (hiddenTagInput) {
+          setupTagSuggestions(hiddenTagInput, {
+            single: true,
+            selected: () => profile.hidden_tags,
+          });
+        }
+        document
+          .getElementById("favoriteUser")
+          ?.addEventListener("click", async () => {
+            if (!token) return (window.location.href = "/login.html");
+            const response = await fetch(
+              `/api/users/${encodeURIComponent(profile.id)}/favorite`,
+              {
+                method: profile.is_favorite ? "DELETE" : "POST",
+                headers: { Authorization: `Bearer ${token}` },
+              },
+            );
+            if (response.ok) {
+              profile.is_favorite = !profile.is_favorite;
+              document.getElementById("favoriteUser").textContent =
+                profile.is_favorite
+                  ? "Remove from favorite users"
+                  : "Add to favorite users";
+            }
+          });
+        document
+          .getElementById("hideUser")
+          ?.addEventListener("click", async () => {
+            if (!token) return (window.location.href = "/login.html");
+            const button = document.getElementById("hideUser");
+            button.disabled = true;
+            try {
+              const response = await fetch(
+                `/api/users/${encodeURIComponent(profile.id)}/hide`,
+                {
+                  method: profile.is_hidden ? "DELETE" : "POST",
+                  headers: { Authorization: `Bearer ${token}` },
+                },
+              );
+              if (!response.ok) throw new Error("Could not update hidden user");
+              profile.is_hidden = !profile.is_hidden;
+              button.textContent = profile.is_hidden
+                ? "Unhide user"
+                : "Hide user";
+            } catch {
+              alert("couldn't update hidden user, try again");
+            } finally {
+              button.disabled = false;
+            }
+          });
+        document
+          .getElementById("reportUser")
+          ?.addEventListener("click", async () => {
+            if (!token) return (window.location.href = "/login.html");
+            const reason = prompt("Why are you reporting this user?")?.trim();
+            if (!reason) return;
+            const response = await fetch(
+              `/api/users/${encodeURIComponent(profile.id)}/report`,
+              {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({ reason }),
+              },
+            );
+            const result = await response.json().catch(() => ({}));
+            alert(
+              response.ok
+                ? "user reported"
+                : result.error || "couldn't report user",
+            );
+          });
+        document
+          .getElementById("hiddenTagForm")
+          ?.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const tag = document.getElementById("hiddenTagInput").value.trim();
+            const response = await fetch(
+              `/api/tags/${encodeURIComponent(tag)}/hide`,
+              {
+                method: "POST",
+                headers: { Authorization: `Bearer ${token}` },
+              },
+            );
+            if (response.ok) loadProfile();
+            else alert("couldn't find that tag");
+          });
+        document.querySelectorAll("[data-unhide-user]").forEach((button) => {
+          button.addEventListener("click", async () => {
+            const response = await fetch(
+              `/api/users/${button.dataset.unhideUser}/hide`,
+              {
+                method: "DELETE",
+                headers: { Authorization: `Bearer ${token}` },
+              },
+            );
+            if (response.ok) loadProfile();
+          });
+        });
+        document.querySelectorAll("[data-unhide-tag]").forEach((button) => {
+          button.addEventListener("click", async () => {
+            const response = await fetch(
+              `/api/tags/${button.dataset.unhideTag}/hide`,
+              {
+                method: "DELETE",
+                headers: { Authorization: `Bearer ${token}` },
+              },
+            );
+            if (response.ok) loadProfile();
+          });
+        });
+        document
+          .getElementById("deleteProfile")
+          ?.addEventListener("click", async () => {
+            if (
+              !confirm(
+                "Delete your profile and all of your posts and comments? This cannot be undone.",
+              )
+            )
+              return;
+            const response = await fetch("/api/users/me", {
+              method: "DELETE",
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            if (response.ok) {
+              localStorage.removeItem("token");
+              window.location.href = "/register.html";
+            }
+          });
+        document.querySelectorAll("[data-delete-post]").forEach((button) => {
+          button.addEventListener("click", async () => {
+            if (!confirm("Delete this post and its comments?")) return;
+            const response = await fetch(
+              `/api/markers/${button.dataset.deletePost}`,
+              {
+                method: "DELETE",
+                headers: { Authorization: `Bearer ${token}` },
+              },
+            );
+            if (response.ok) loadProfile();
+          });
+        });
+        document.querySelectorAll("[data-delete-comment]").forEach((button) => {
+          button.addEventListener("click", async () => {
+            const response = await fetch(
+              `/api/comments/${button.dataset.deleteComment}`,
+              {
+                method: "DELETE",
+                headers: { Authorization: `Bearer ${token}` },
+              },
+            );
+            if (response.ok) loadProfile();
+          });
+        });
+      }
+      loadProfile().catch(() => {
+        document.getElementById("profileContent").innerHTML =
+          '<div class="profile-heading"><h1>Profile unavailable</h1><p>try again</p></div>';
+      });
+    </script>
+  </body>
+</html>

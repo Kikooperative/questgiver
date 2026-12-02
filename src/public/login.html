@@ -1,0 +1,30 @@
+<form id="loginForm">
+  <input id="username" placeholder="username" />
+  <input id="password" type="password" placeholder="password" />
+  <button>log in</button>
+</form>
+
+<script>
+  document.getElementById("loginForm").onsubmit = async (e) => {
+    e.preventDefault();
+
+    const res = await fetch("/api/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: username.value,
+        password: password.value,
+      }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      alert(data.error || "login failed");
+      return;
+    }
+    localStorage.setItem("token", data.token);
+    const next = new URLSearchParams(window.location.search).get("next");
+    window.location.href =
+      next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  };
+</script>
